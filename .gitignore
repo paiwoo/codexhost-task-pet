@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.work/
+coverage/
+__pycache__/
+*.log

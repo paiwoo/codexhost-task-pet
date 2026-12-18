@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 2,
+  "id": "pet-companion-focus",
+  "version": "1.2.2",
+  "name": {
+    "en": "Task Pet",
+    "zh-CN": "任务宠物"
+  },
+  "description": {
+    "en": "An offline otter and local pet library with optional root-only notifications.",
+    "zh-CN": "离线水獭和本地宠物库，可只显示任务状态或仅提醒已确认的一级会话。"
+  },
+  "details": {
+    "en": "Preview local ZIPs before importing. No built-in marketplace. Unknown sessions stay quiet in strict mode.",
+    "zh-CN": "本地 ZIP 先预览再导入。无内置市场。严格模式下未知层级静默，可能漏报。"
+  },
+  "author": "dooublemai-boop · Local changes by Paiven",
+  "icon": "assets/icon.png",
+  "categories": [
+    "appearance",
+    "workflow",
+    "integrations"
+  ],
+  "page": {
+    "apiVersion": 1,
+    "entry": "page/index.mjs",
+    "style": "page/style.css",
+    "title": {
+      "en": "Task Pet",
+      "zh-CN": "任务宠物"
+    }
+  },
+  "web": {
+    "apiVersion": 1,
+    "entry": "web/index.mjs"
+  },
+  "backend": {
+    "apiVersion": 1,
+    "entry": "backend/index.mjs"
+  },
+  "desktop": {
+    "apiVersion": 1,
+    "script": "desktop/index.js"
+  }
+}

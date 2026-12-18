@@ -1,3 +1,4 @@
+import {localPresentation} from "./native-visibility.mjs";
 import { preferredTitle } from "../shared/session-labels.mjs";
 import { hideReadCompletions, markCompleted } from "./completed-read.mjs";
 import { createAlerts, readyTree } from "./alerts.mjs";
@@ -43,6 +44,7 @@ export async function activate(ctx) {
   if (!ctx.activity) throw new Error("Update CodexHost to a version with extension activity services");
   const library = await createLibrary(ctx.dataDir);
 
+  const {icon:localIcon,filter:visibility} = await localPresentation(ctx.dataDir);
   const alerts = createAlerts();
   let values = { ...defaults, ...(await ctx.readSettings()) };
   let activity = EMPTY_ACTIVITY;
@@ -85,9 +87,9 @@ export async function activate(ctx) {
   const combinedSync = () => combineClientSyncs(syncSources.values());
   const mainSessions = createMainSessionView();
   const mergedActivity = (sync = combinedSync()) => {
-    const merged = mergeActivityWithDesktop(activity, sync, {
+    const merged = visibility.project(mergeActivityWithDesktop(activity, sync, {
       includeActiveParents: values.mainSessionsOnly,
-    });
+    }));
     for (const row of merged.sessions) {
       const name = displayTitles.get(row.threadId);
       if (!name || row.isRemote || preferredTitle(row) || name === row.project) continue;
@@ -222,7 +224,7 @@ export async function activate(ctx) {
   };
   const titleIds = () => mergeActivityWithDesktop(activity, combinedSync(), {
     includeActiveParents: values.mainSessionsOnly,
-  }).sessions.filter(row => !row.isRemote && !preferredTitle(row)).map(row => row.threadId);
+  }).sessions.filter(row => !row.isRemote && (!preferredTitle(row) || row.harness?.id === "codex")).map(row => row.threadId);
   const snapshot = () => ({
     pets: library.list().map(describe),
     selected: describe(selected()),
@@ -338,7 +340,10 @@ export async function activate(ctx) {
       selected() ? { mime: selected().mime, bytes: await library.sprite(selected().key) } : null,
     harness: async (id) => {
       if (!mergedActivity().sessions.some((session) => session.harness?.id === id)) return null;
-      return (await ctx.harnesses?.describe(id)) ?? null;
+      const presentation = await ctx.harnesses?.describe(id);
+      if (id === "codex" && localIcon && !presentation?.iconStyle?.vector && !presentation?.icon?.startsWith("data:image/"))
+        return { id, name: "Codex", icon:localIcon };
+      return presentation ?? null;
     },
     action: async (input) => {
       if (input.type === "read-completed") {
@@ -477,6 +482,7 @@ export async function activate(ctx) {
     if (clean.disconnect) {
       syncSources.delete(key);
     } else {
+      if (Array.isArray(input?.displayTitles)) visibility.remember(input.displayTitles.slice(-32).filter(pair=>Array.isArray(pair) && preferredTitle({title:pair[1]})).map(pair=>pair[0]));
       rememberTitles(input?.displayTitles);
       if (!syncSources.has(key)) {
         const webKeys = [...syncSources.keys()].filter((item) => item.startsWith("web:"));
@@ -494,7 +500,11 @@ export async function activate(ctx) {
 
   ctx.handle("sidebarTitles", (pairs) => {
     const allowed = new Set(titleIds());
-    if (Array.isArray(pairs)) rememberTitles(pairs.slice(0,32).filter(pair => allowed.has(pair?.[0])));
+    if (Array.isArray(pairs)) {
+      const matched=pairs.slice(0,32).filter(pair=>Array.isArray(pair) && allowed.has(pair[0]) && preferredTitle({title:pair[1]}));
+      visibility.remember(matched.map(pair=>pair[0]));
+      rememberTitles(matched);
+    }
     publishStateUpdate();
     return null;
   });

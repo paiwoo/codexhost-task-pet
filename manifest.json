@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "pet-companion-focus",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "name": {
     "en": "Task Pet",
     "zh-CN": "任务宠物"

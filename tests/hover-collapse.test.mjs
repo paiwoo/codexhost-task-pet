@@ -13,12 +13,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const mountWindow = async (activity = {}, sessionRead = [], settings = {}) => {
+const mountWindow = async (activity = {}, sessionRead = [], settings = {}, language = "en-US") => {
   vi.useFakeTimers();
   dom = new JSDOM("<main id='pet'></main>", { url: "http://127.0.0.1/window/" });
   dom.window.codexhostWindow = { clickThroughSupported: false };
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
+  Object.defineProperty(dom.window.navigator, "language", { value: language, configurable: true });
   vi.stubGlobal("navigator", dom.window.navigator);
   vi.stubGlobal("AbortController", dom.window.AbortController);
   dom.window.matchMedia = (query) => ({
@@ -105,14 +106,14 @@ it("shows the session title supplied by Host when the floating card opens", asyn
 });
 
 it("uses the last component of absolute path titles and keeps the original accessible", async () => {
-  const titles = [String.raw`F:\2026_Year\Nov\SZ-2610-03-面巾置物`, "/Users/demo/project/", String.raw`\\host\share\Design`, "Review drafts / visual QA"];
+  const titles = [String.raw`D:\Examples\Workspace\DEMO-001-春季特刊`, "/Users/demo/project/", String.raw`\\host\share\Design`, "Review drafts / visual QA"];
   await mountWindow({ sessions: titles.map((title, index) => ({
     title, threadId: String(index), project: "demo", harness: { id: "codex", name: "Codex" },
     state: "running", updatedAt: titles.length - index,
   })) });
   const buttons = [...document.querySelectorAll(".session")];
   expect(buttons.map((button) => button.querySelector("strong").textContent))
-    .toEqual(["SZ-2610-03-面巾置物", "project", "Design", titles[3]]);
+    .toEqual(["DEMO-001-春季特刊", "project", "Design", titles[3]]);
   buttons.forEach((button, index) => {
     expect(button.title).toContain(titles[index]);
     expect(button.getAttribute("aria-label")).toContain(titles[index]);
@@ -585,12 +586,24 @@ it("resumes a completion countdown with its remaining time after hover", async (
   expect(toast.hidden).toBe(true);
 });
 
+it("uses the window language for the status bubble, including its compact and accessible labels", async () => {
+  await mountWindow({ running: 2, waiting: 0 }, [], {}, "en-US");
+  const bubble = document.querySelector(".status");
+  expect(bubble.getAttribute("aria-label")).toBe("Companion status");
+  expect(bubble.querySelector("strong").textContent).toBe("Working on it");
+  expect(bubble.querySelector("span").dataset.compactSummary).toBe("2 running");
+  fixtureState.activity.waiting = 1;
+  await advance(1500);
+  expect(bubble.querySelector("span").textContent).toBe("2 running · 1 waiting");
+  expect(bubble.querySelector("span").dataset.compactSummary).toBe("2 running · 1 waiting");
+});
+
 it("shows a passive Chinese working bubble with a live running count", async () => {
   const session = {
     threadId: "working-bubble", title: "Active preview task", project: "extensions",
     harness: { id: "codex", name: "Codex" }, state: "running", updatedAt: 4,
   };
-  await mountWindow({ running: 2, waiting: 1, sessions: [session] });
+  await mountWindow({ running: 2, waiting: 1, sessions: [session] }, [], {}, "zh-CN");
 
   const status = document.querySelector(".status");
   expect(status.tagName).toBe("DIV");

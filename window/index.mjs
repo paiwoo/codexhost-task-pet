@@ -43,7 +43,7 @@ for (const node of root.querySelectorAll("[data-label]"))
   node.textContent = message(node.dataset.label);
 query(".session-list").setAttribute("aria-label", message("sessions"));
 query(".hide").title = message("hideHint");
-query(".status").setAttribute("aria-label", translate("zh-CN", "statusBubble"));
+query(".status").setAttribute("aria-label", message("statusBubble"));
 const statusToggle = query(".status-toggle");
 statusToggle.setAttribute("aria-label", message("sessions"));
 for (const node of query("#completion-toast-template").content.querySelectorAll("[data-label]"))
@@ -927,16 +927,14 @@ const refresh = () =>
         message(state.settings.lockPosition ? "lockedPet" : "pet"),
       );
       const isWorking = status === "working";
-      const statusTitle = translate("zh-CN", isWorking ? "working" : status);
+      const statusTitle = message(status);
       const { running, waiting } = state.activity;
-      const statusSummary = isWorking
-        ? `${running} 个任务运行中`
-        : translate("zh-CN", "summary", { running, waiting });
+      const statusSummary = message(isWorking ? "runningCount" : "summary", { running, waiting });
       if (query(".status strong").textContent !== statusTitle)
         query(".status strong").textContent = statusTitle;
       const statusDetail = query(".status span");
       if (statusDetail.textContent !== statusSummary) statusDetail.textContent = statusSummary;
-      statusDetail.dataset.compactSummary = isWorking ? `${running} 个任务运行中` : `${running} 运行 · ${waiting} 待处理`;
+      statusDetail.dataset.compactSummary = isWorking ? statusSummary : message("compactSummary", { running, waiting });
       query(".status").dataset.state = status;
       query(".status").dataset.running = String(isWorking);
       query(".status").hidden = state.settings.showStatus === false;

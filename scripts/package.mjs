@@ -38,7 +38,10 @@ for (const asset of ["assets/icon.png", "assets/codexhost-otter-3d.png", "assets
 for (const name of [
   "manifest.json",
   "README.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
   "LICENSE",
+  "COPYING.txt",
   "THIRD-PARTY-NOTICES.md",
   ...(manifest.screenshots ?? []),
 ]) {

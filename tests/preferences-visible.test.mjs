@@ -78,7 +78,11 @@ it("renders preferences immediately below the companion with no header toggle", 
   expect(preferences.hidden).toBe(false);
   expect(dom.window.getComputedStyle(preferences).display).not.toBe("none");
   expect(root.querySelector(".current").nextElementSibling).toBe(preferences);
-  expect(preferences.nextElementSibling).toBe(root.querySelector(".library-section"));
+  const collection = root.querySelector(".collection");
+  expect(preferences.nextElementSibling).toBe(collection);
+  expect(collection.firstElementChild).toBe(root.querySelector(".library-section"));
+  expect(collection.lastElementChild).toBe(root.querySelector(".local-pets"));
+  await vi.waitFor(() => expect(root.querySelector(".library-count").textContent).toMatch(/^Imported \d+ \/ 64$/));
   expect([...preferences.querySelectorAll("input")].map((input) => input.className)).toEqual([
     "status-only",
     "strict-roots",
@@ -90,7 +94,7 @@ it("renders preferences immediately below the companion with no header toggle", 
     "lock-position",
     "size",
   ]);
-  expect(root.querySelector(".preferences h2").textContent).toBe("Make yourself at home");
+  expect(root.querySelector(".preferences h2").textContent).toBe("Display and alerts");
   await vi.waitFor(() => expect(root.querySelector(".size-value").textContent).toBe("192px"));
   expect(preferences.hidden).toBe(false);
 
@@ -110,12 +114,12 @@ it("renders preferences immediately below the companion with no header toggle", 
 it("preserves locale changes and unavailable-native feedback in the visible panel", async () => {
   const { root, localeListeners, dispose } = mountPage("zh-CN", false);
   const heading = root.querySelector(".preferences h2");
-  expect(heading.textContent).toBe("让陪伴刚刚好");
+  expect(heading.textContent).toBe("显示与提醒");
   await vi.waitFor(() => expect(root.querySelector(".desktop-visible").disabled).toBe(true));
   expect(root.querySelector(".native-unavailable").hidden).toBe(false);
 
   for (const listener of localeListeners) listener("en-US");
-  expect(heading.textContent).toBe("Make yourself at home");
+  expect(heading.textContent).toBe("Display and alerts");
   expect(root.querySelector(".preferences").hidden).toBe(false);
   expect(root.querySelector(".desktop-visible").disabled).toBe(true);
   expect(root.querySelector(".native-unavailable").hidden).toBe(false);
@@ -132,7 +136,7 @@ it("has no market; confirms roots and bookmarks locally, status mode suppresses 
   expect(root.querySelectorAll("a")).toHaveLength(0);
   root.querySelector(".strict-roots").click();
   await vi.waitFor(() => expect(root.querySelector(".root-options").hidden).toBe(false));
-  expect(root.querySelector(".root-warning").textContent).toContain("静默");
+  expect(root.querySelector(".root-warning").textContent).toContain("列表提醒已暂停");
   const input = root.querySelector("textarea");
   input.value = "thread://00000000-0000-4000-8000-000000000001?hostId=local";
   input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));

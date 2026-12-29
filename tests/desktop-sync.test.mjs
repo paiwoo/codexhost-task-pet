@@ -215,6 +215,44 @@ it("preserves delegation timestamps across sync merge and isolates multiple clie
   expect(families[0].agents.map(({ threadId }) => threadId)).toEqual(["childA", "childB"]);
 });
 
+it.each([true, false])("answers Web sync before a slow read-marker save finishes (success: %s)", async (success) => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "pet-slow-sync-"));
+  cleanups.push(() => rm(dataDir, { recursive: true, force: true }));
+  const handlers = new Map();
+  const saved = Promise.withResolvers();
+  let settings = { mainSessionsOnly: true, desktopVisible: false };
+  const writeSettings = vi.fn(async (next) => {
+    await saved.promise;
+    return (settings = next);
+  });
+  cleanups.push(await activate({
+    extensionDir: path.resolve("."), dataDir,
+    readSettings: async () => settings, writeSettings,
+    handle: (name, handler) => handlers.set(name, handler),
+    activity: { read: async () => ({
+      epoch: "test", revision: 5, running: 0, waiting: 0,
+      sessions: [{ threadId: "done", state: "completed" }],
+      notifications: [{ threadId: "done", kind: "completed", key: "done5", revision: 5 }],
+    }) },
+  }));
+  const status = handlers.get("status");
+  await vi.waitFor(() => expect(status().activity.epoch).toBe("test"));
+  vi.useFakeTimers();
+  const replied = vi.fn();
+  const sync = handlers.get("syncWeb")({ clientId: "tab", activeThreadId: "done", focused: true }).then(replied);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(writeSettings).toHaveBeenCalledTimes(1);
+  expect(replied).toHaveBeenCalledWith(null);
+  expect(status().sessionRead).toEqual([]);
+  await vi.advanceTimersByTimeAsync(10500);
+  if (success) saved.resolve();
+  else saved.reject(new Error("settings unavailable"));
+  await vi.advanceTimersByTimeAsync(0);
+  await sync;
+  expect(status().sessionRead).toEqual(success ? [["done", { epoch: "test", revision: 5 }]] : []);
+  expect(writeSettings).toHaveBeenCalledTimes(1);
+});
+
 it("syncs Web watchTree + active session auto-read, exposes sessionRead in window state, and pushes SSE updates", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "web-sync-"));
   cleanups.push(() => rm(directory, { recursive: true, force: true }));

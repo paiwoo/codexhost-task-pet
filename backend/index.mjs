@@ -493,7 +493,16 @@ export async function activate(ctx) {
       syncSources.set(key, { ...clean, source: "web" });
     }
     const entered = clean.focused && (!previous?.focused || previous.activeThreadId !== clean.activeThreadId);
-    await syncActiveWebReads(entered ? clean.activeThreadId : undefined);
+    // The Host terminates the entire backend if an invocation takes 10 seconds.
+    // Keep fast saves synchronous for callers. A slow save stays on the existing
+    // mutation queue and publishes the read marker only after persistence.
+    const saving = syncActiveWebReads(entered ? clean.activeThreadId : undefined);
+    let deadline;
+    try {
+      await Promise.race([saving, new Promise((resolve) => { deadline = setTimeout(resolve, 750); })]);
+    } finally {
+      clearTimeout(deadline);
+    }
     publishStateUpdate();
     return null;
   });

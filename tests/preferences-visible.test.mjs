@@ -69,6 +69,28 @@ it("passes a completion-only acknowledgement to the floating window from the sta
   expect(root.querySelector(".ack").disabled).toBe(true);
 });
 
+it("distinguishes status and rendering failures and clears stale warnings on recovery", async () => {
+  vi.useFakeTimers();
+  try {
+    const { root, invoke, localeListeners } = mountPage("zh-CN");
+    const warning = root.querySelector(".status-error");
+    invoke.mockRejectedValueOnce(new Error("offline"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warning.textContent).toContain("重新启用");
+    expect(warning.textContent).not.toContain("版本");
+    for (const change of localeListeners) change("en-US");
+    expect(warning.textContent).toContain("re-enable");
+    invoke.mockResolvedValueOnce({});
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(warning.textContent).toContain("display");
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(warning.hidden).toBe(true);
+    expect(root.querySelector(".size-value").textContent).toBe("192px");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("renders preferences immediately below the companion with no header toggle", async () => {
   const { dom, root, invoke } = mountPage("en-US");
   const preferences = root.querySelector(".preferences");

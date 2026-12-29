@@ -31,6 +31,8 @@
 
 ## 数据和限制
 
+如果任务宠物一直提示连接中断，请在插件中心停用后重新启用任务宠物。无需卸载。后端遇到未捕获的异常时，会尝试在插件数据目录的 `last-crash.json` 中保留最近一次的时间、异常类别和代码位置。记录仅保存在本机，不包含会话内容或完整错误消息。
+
 - 优先采用宿主已保存的名称和会话树标题。标题缺失时，使用本地 Web 主视图的公开显示名，或从已加载的左栏中按活动会话 ID 补取标题。仅匹配本地会话的标题节点，不读取消息正文，不打开会话，不修改宿主已读状态，不把标题写入插件设置。沿用现有状态同步，不新增定时器。后台最多在内存中保留最近 256 个名称。左栏未加载、宿主更改页面结构或当前界面无法确认归属时，若也没有其他有效标题，仍使用短码。
 - 可选的本机识别配置仅保留经核对的会话标识摘要。原生子智能体从卡片、计数和提醒中排除。不按昵称判断。开启保守识别后，缺少身份依据且未在本机主视图或左栏出现的 Codex 任务暂不显示，超出活动明细的提醒也可能被略过。原生身份优先于侧栏。可使用插件数据目录内的本机 Codex 图标，安装包不含该图。
 - 完成组左侧的勾也可用 Enter 或空格操作。插件最多保存 256 条完成回执，不改变原会话的已读状态。升级保留设置、收藏和完成回执。旧选择不可用时显示默认水獭。
@@ -41,6 +43,8 @@
 Paiven 基于 [dooublemai-boop 的 Pet Companion 1.0.16](https://github.com/dooublemai-boop/codexhost-pet-companion) 维护此衍生项目。沿用 [LGPL-3.0-only](LICENSE)，随包附上其引用的 [GNU GPL v3 全文](COPYING.txt)。水獭及其他组件来源见 [第三方声明](THIRD-PARTY-NOTICES.md)。[参与维护](CONTRIBUTING.md)。
 
 ## English
+
+If Task Pet keeps reconnecting, disable and re-enable it in Plugins. On an uncaught exception, the backend keeps one local `last-crash.json` with the timestamp, error category and code locations. It omits session content and error messages.
 
 Find Task Pet in the CodexHost extension center or import the release ZIP. Use either Task Pet or Pet Companion. The floating window needs CodexHost Desktop. Hover to see tasks. Click the otter to pin the panel, click again to close it or right-click for settings. Select a task to return to its chat.
 

@@ -21,19 +21,32 @@ export async function createWindowServer({ extensionDir, state, sprite, harness,
   ]);
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Task Pet</title><link rel="stylesheet" href="window/style.css"></head><body><main id="pet"></main><script type="module" src="window/index.mjs"></script></body></html>`;
   let origin;
-  const eventClients = new Set();
   const eventTimers = new Map();
-  const publish = (event) => {
-    const payload = `data: ${JSON.stringify(event)}\n\n`;
-    for (const response of eventClients) {
+  const detach = (response) => {
+    clearInterval(eventTimers.get(response));
+    eventTimers.delete(response);
+  };
+  const writeEvent = (response, payload) => {
+    if (!response.destroyed && !response.writableEnded) {
       try {
-        if (!response.write(payload)) response.destroy();
+        if (response.write(payload)) return;
       } catch {
-        eventClients.delete(response);
+        // A closing window should only disconnect its own event stream.
       }
     }
+    detach(response);
+    response.destroy();
+  };
+  const publish = (event) => {
+    const payload = `data: ${JSON.stringify(event)}\n\n`;
+    for (const response of eventTimers.keys()) writeEvent(response, payload);
   };
   const server = createServer(async (request, response) => {
+    // Stream errors may arrive asynchronously, outside the request handler's try/catch.
+    response.on("error", () => {
+      detach(response);
+      response.destroy();
+    });
     response.setHeader("cache-control", "no-store");
     response.setHeader("x-content-type-options", "nosniff");
     response.setHeader("referrer-policy", "no-referrer");
@@ -89,16 +102,10 @@ export async function createWindowServer({ extensionDir, state, sprite, harness,
       if (resource === "events") {
         response.setHeader("content-type", "text/event-stream; charset=utf-8");
         response.setHeader("connection", "keep-alive");
-        response.flushHeaders();
-        eventClients.add(response);
-        const heartbeat = setInterval(() => response.write(": keepalive\n\n"), 15_000);
-        eventTimers.set(response, heartbeat);
-        response.once("close", () => {
-          eventClients.delete(response);
-          clearInterval(heartbeat);
-          eventTimers.delete(response);
-        });
-        response.write(`data: ${JSON.stringify({ type: "size", ...state().sizeState })}\n\n`);
+        const initial = `data: ${JSON.stringify({ type: "size", ...state().sizeState })}\n\n`;
+        response.once("close", () => detach(response));
+        eventTimers.set(response, setInterval(() => writeEvent(response, ": keepalive\n\n"), 15_000));
+        writeEvent(response, initial);
         return;
       }
       if (resource === "") {
@@ -139,6 +146,7 @@ export async function createWindowServer({ extensionDir, state, sprite, harness,
       }
       response.writeHead(404).end();
     } catch {
+      if (response.destroyed || response.writableEnded) return;
       if (!response.headersSent) response.writeHead(500);
       response.end();
     }
@@ -155,10 +163,10 @@ export async function createWindowServer({ extensionDir, state, sprite, harness,
     url: `${origin}${prefix}`,
     close: () =>
       new Promise((resolve) => {
-        for (const response of eventClients) response.end();
-        for (const heartbeat of eventTimers.values()) clearInterval(heartbeat);
-        eventTimers.clear();
-        eventClients.clear();
+        for (const response of eventTimers.keys()) {
+          detach(response);
+          if (!response.destroyed && !response.writableEnded) response.end();
+        }
         server.closeAllConnections();
         server.close(resolve);
       }),

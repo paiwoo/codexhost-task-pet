@@ -12,6 +12,7 @@ export function mount(root, api) {
   root.innerHTML = `<section class="pet-app">
     <header class="hero"><div><p class="eyebrow">CODEXHOST / TASK PET</p><h1 data-label="title"></h1><p class="intro" data-label="subtitle"></p></div></header>
     <div class="notice" role="status" hidden></div>
+    <div class="notice status-error" role="status" data-error="true" hidden></div>
     <section class="current panel"><div class="current-copy"><p class="eyebrow" data-label="current"></p><h2 class="current-name"></h2><p class="current-meta"></p><div class="activity"><span class="state-chip"></span><span class="counts"></span></div><div class="current-actions"><button class="ack secondary" data-label="acknowledge"></button><button class="clear quiet" data-label="clear"></button></div></div><div class="current-preview"><div class="orbit"></div><canvas hidden></canvas><span class="empty-art" aria-hidden="true">✧</span></div></section>
     <section class="preferences panel"><div class="section-head"><h2 data-label="preferencesTitle"></h2></div><label class="setting"><span data-label="statusOnly"></span><input type="checkbox" class="status-only"></label><label class="setting"><span data-label="strict"></span><input type="checkbox" class="strict-roots"></label><div class="root-options" hidden><label><span data-label="roots"></span><textarea rows="3" maxlength="8192" placeholder="thread://…?hostId=local"></textarea></label><p class="root-warning"></p><button class="save-roots" data-label="saveRoots"></button></div><label class="setting"><span><strong data-label="desktop"></strong><small data-label="desktopHint"></small></span><input class="desktop-visible" type="checkbox"></label><p class="native-unavailable" data-label="noNative" hidden></p><label class="setting"><span><strong data-label="favicon"></strong><small data-label="faviconHint"></small></span><input class="favicon-visible" type="checkbox"></label><label class="setting"><span><strong data-label="hover"></strong><small data-label="hoverHint"></small></span><input class="hover-expand" type="checkbox"></label><label class="setting"><span><strong data-label="mainSessionsOnly"></strong><small data-label="mainSessionsHint"></small></span><input class="main-sessions-only" type="checkbox" role="switch"></label><label class="setting"><span><strong data-label="bubble"></strong></span><input class="show-status" type="checkbox"></label><label class="setting"><span><strong data-label="lock"></strong><small data-label="lockHint"></small></span><input class="lock-position" type="checkbox"></label><label class="setting size-setting"><strong data-label="size"></strong><input class="size" type="range" min="120" max="260" step="4"><output class="size-value"></output></label><p class="window-error" role="status" hidden></p></section>
     <div class="collection"><section class="library-section"><div class="section-head"><div><p class="eyebrow" data-label="library"></p><h2 data-label="libraryTitle"></h2></div><span class="library-count"></span></div><div class="library-grid"></div></section>
@@ -300,16 +301,30 @@ export function mount(root, api) {
     }
     local.render(snapshot);
   };
+  const warning = query(".status-error");
+  const statusWarning = (key) => {
+    if (signal.aborted) return;
+    if (key) warning.dataset.label = key;
+    else delete warning.dataset.label;
+    warning.textContent = key ? message(key) : "";
+    warning.hidden = !key;
+  };
   async function refreshStatus() {
-    snapshot = await call("status");
-    renderStatus();
+    const previous = snapshot;
+    let received = false;
+    try {
+      const next = await call("status");
+      received = true;
+      snapshot = next;
+      renderStatus();
+      if (!warning.hidden) statusWarning();
+    } catch {
+      snapshot = previous;
+      statusWarning(received ? "displayError" : "unavailable");
+    }
   }
   const pollStatus = async () => {
-    try {
-      await refreshStatus();
-    } catch {
-      if (!signal.aborted) show(message("unavailable"), true);
-    }
+    await refreshStatus();
     if (!signal.aborted) poll = setTimeout(pollStatus, 2500);
   };
   const local = mountLocal({ root, query, on, call, run, show, message, refreshStatus, signal });

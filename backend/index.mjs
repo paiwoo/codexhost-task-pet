@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {localPresentation} from "./native-visibility.mjs";
 import { preferredTitle } from "../shared/session-labels.mjs";
 import { hideReadCompletions, markCompleted } from "./completed-read.mjs";
@@ -562,8 +564,24 @@ export async function activate(ctx) {
     await serialize(() => library.remove(key));
     return snapshot();
   });
+  // The Host discards backend stderr. Keep one local diagnostic, never the error
+  // message, request URL, paths, or session data. Do not intercept the fatal exit.
+  const recordCrash = (error, origin) => {
+    try {
+      const frames = String(error?.stack ?? "").split("\n").slice(1)
+        .map(line => line.match(/(?:backend|shared)\/[a-z-]+\.mjs:\d+:\d+|node:[a-z_/-]+:\d+:\d+/u)?.[0])
+        .filter(Boolean).slice(0, 5);
+      const code = /^(?:E[A-Z_0-9]{2,40}|TypeError|RangeError|Error)$/u.test(error?.code ?? error?.name)
+        ? (error.code ?? error.name) : "unknown";
+      writeFileSync(join(ctx.dataDir, "last-crash.json"), JSON.stringify({ at: Date.now(), origin, code, frames }), { mode: 0o600 });
+    } catch {
+      // Diagnostics must not affect shutdown.
+    }
+  };
+  process.on("uncaughtExceptionMonitor", recordCrash);
   void refresh().catch(() => undefined);
   return async () => {
+    process.off("uncaughtExceptionMonitor", recordCrash);
     closed = true;
     settlePendingOpen(false);
 

@@ -1,5 +1,6 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -128,6 +129,31 @@ it("serves only authenticated window assets and denies cross-origin writes", asy
     ).status,
   ).toBe(204);
   expect(acknowledged).toBe(true);
+});
+
+it("isolates an asynchronous write error to the affected floating window", async () => {
+  const service = await createWindowServer({ extensionDir: path.resolve("."), state: () => ({}) });
+  cleanup.push(() => service.close());
+  const events = new URL("events", service.url);
+  const requests = channel("http.server.request.start");
+  let broken;
+  const capture = ({ request, response }) => {
+    if (request.url === events.pathname) broken = response;
+  };
+  requests.subscribe(capture);
+  try {
+    await fetch(events);
+  } finally {
+    requests.unsubscribe(capture);
+  }
+  const reader = (await fetch(events)).body.getReader();
+  await reader.read();
+  broken.emit("error", Object.assign(new Error("write failed"), { code: "EPIPE" }));
+  expect(broken.destroyed).toBe(true);
+  service.publish({ type: "state" });
+  expect(new TextDecoder().decode((await reader.read()).value)).toContain('"type":"state"');
+  await reader.cancel();
+  expect((await fetch(new URL("state", service.url))).ok).toBe(true);
 });
 
 it("routes native actions through current sessions and acknowledges only the displayed revision", async () => {

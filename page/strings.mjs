@@ -77,8 +77,12 @@ const messages = {
   read: ["Notifications acknowledged.", "通知已确认。"],
   removed: ["Removed from your collection.", "已从收藏移除。"],
   unavailable: [
-    "The extension backend is unavailable. Check the plugin and Host version.",
-    "扩展后端暂不可用，请检查插件与宿主版本。",
+    "Task Pet is reconnecting. If this continues, disable and re-enable Task Pet in Plugins.",
+    "暂时连不上任务宠物，正在重试。如果一直没有恢复，请在插件中心停用后重新启用任务宠物。",
+  ],
+  displayError: [
+    "Task Pet received the status but couldn’t display it. Reopen this page if the problem persists.",
+    "已收到任务状态，但页面显示失败。如果一直没有恢复，请重新打开本页。",
   ],
 };
 

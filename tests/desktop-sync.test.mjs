@@ -70,6 +70,83 @@ it("prefers updated Host sessions while filling only missing hierarchy and title
   expect(result.sessions[0]).toMatchObject({ threadId: "worker", parentThreadId: "root", title: "fallback", project: "/repo", state: "waiting" });
 });
 
+it("keeps newer known states across clients and prefers Desktop on ties", () => {
+  const web = { source: "web", nodes: {
+    done: { status: "running", updatedAtMs: 1, title: "Task" },
+    active: { status: "running", updatedAtMs: 3 },
+    tie: { status: "running", updatedAtMs: 2 },
+    pending: { status: "waiting", updatedAtMs: 1 },
+  } };
+  const desktop = { source: "desktop", nodes: {
+    done: { status: "idle", updatedAtMs: 2 },
+    active: { status: "idle", updatedAtMs: 2 },
+    tie: { status: "idle", updatedAtMs: 2 },
+    pending: { status: "unknown", updatedAtMs: 2 },
+  } };
+  expect(combineClientSyncs([desktop, web]).nodes).toMatchObject({
+    done: { status: "idle", title: "Task" }, active: { status: "running" },
+    tie: { status: "idle" }, pending: { status: "waiting" },
+  });
+});
+
+it("does not revive a completed local task after it leaves the Host summary", () => {
+  const tree = { nodes: { done: { status: "running", harnessId: "codex" } } };
+  const done = { threadId: "done", state: "completed" };
+  const notifications = [{ threadId: "done", kind: "completed", revision: 1 }];
+  const host = { running: 0, sessions: [done], notifications };
+  expect(mergeActivityWithDesktop(host, tree)).toMatchObject(host);
+  expect(mergeActivityWithDesktop({ ...host, sessions: [] }, tree)).toMatchObject({
+    running: 0, sessions: [], notifications,
+  });
+  expect(mergeActivityWithDesktop({ running: 0, sessions: [] }, tree).sessions).toEqual([]);
+});
+
+it("fills only unlisted Host running slots with the newest local details without counting twice", () => {
+  const long = { threadId: "long", state: "running", updatedAt: 1 };
+  const tree = { nodes: {
+    long: { harnessId: "codex", status: "idle", updatedAtMs: 5000 },
+    stale: { status: "running", updatedAtMs: 1000 },
+    fresh: { harnessId: "codex", status: "running", updatedAtMs: 2000 },
+  } };
+  expect(mergeActivityWithDesktop({ running: 2, sessions: [long] }, tree)).toMatchObject({
+    running: 2, sessions: [long, { threadId: "fresh", state: "running" }],
+  });
+  expect(mergeActivityWithDesktop({ running: 1, sessions: [long] }, tree)).toMatchObject({
+    running: 1, sessions: [long],
+  });
+  expect(mergeActivityWithDesktop({ sessions: [] }, tree).running).toBe(2);
+});
+
+it("does not spend a missing running slot on a task with a terminal Host notification", () => {
+  const notifications = [
+    { threadId: "done", kind: "completed", revision: 1 },
+    { threadId: "error", kind: "failed", revision: 2 },
+  ];
+  const tree = { nodes: {
+    done: { harnessId: "codex", status: "running", updatedAtMs: 3000 },
+    error: { harnessId: "codex", status: "running", updatedAtMs: 2000 },
+    long: { harnessId: "codex", status: "running" },
+  } };
+  expect(mergeActivityWithDesktop({ running: 1, sessions: [], notifications }, tree)).toMatchObject({
+    running: 1, sessions: [{ threadId: "long", state: "running" }], notifications,
+  });
+});
+
+it("keeps a stale ancestor as idle context without suppressing a real worker or remote Host task", () => {
+  const tree = { parents: { worker: "root" }, nodes: {
+    root: { harnessId: "codex", status: "running", title: "Root" },
+  } };
+  const worker = { threadId: "worker", state: "waiting" };
+  const remote = { threadId: "remote", state: "running", isRemote: true };
+  const merged = mergeActivityWithDesktop({ running: 1, waiting: 1, sessions: [worker, remote] }, tree, {
+    includeActiveParents: true,
+  });
+  expect(merged).toMatchObject({ running: 1, waiting: 1, sessions: [
+    { ...worker, parentThreadId: "root" }, remote,
+    { threadId: "root", state: "idle", title: "Root" },
+  ] });
+});
+
 it("exposes explicit Desktop read ids and lets native read state override local markers", () => {
   const family = { session: { threadId: "done" }, agents: [] };
   const activity = { epoch: "e", notifications: [{ threadId: "done", revision: 1 }] };
@@ -123,7 +200,7 @@ it("allows seeded sessions through backend harness and open checks, then clears 
   const close = await activate({
     extensionDir: path.resolve("."), dataDir: directory,
     readSettings: async () => ({}), writeSettings: async (settings) => settings,
-    activity: { read: async () => ({ epoch: "e", revision: 1, running: 0, waiting: 0, sessions: [], notifications: [] }) },
+    activity: { read: async () => ({ epoch: "e", revision: 1, running: 1, waiting: 0, sessions: [], notifications: [] }) },
     harnesses: { describe: async (id) => ({ id, name: "Codex" }) },
     windows: { available: true, open: async ({ url: value }) => { url = value; }, close: async () => {}, openSession: opened },
     handle: (name, handler) => handlers.set(name, handler),
@@ -210,7 +287,8 @@ it("preserves delegation timestamps across sync merge and isolates multiple clie
   expect(combined.delegations).toEqual({ childA: 1000, childB: 2000 });
   expect(combined.unread).toEqual({ root: false });
   expect(combined.activeThreadIds).toEqual(["root"]);
-  const merged = mergeActivityWithDesktop({ running: 0, waiting: 0, sessions: [], notifications: [] }, combined);
+  const merged = mergeActivityWithDesktop({ running: 1, waiting: 0, sessions: [], notifications: [] }, combined);
+  expect(merged.running).toBe(2);
   const families = groupSessionFamilies(merged.sessions);
   expect(families[0].agents.map(({ threadId }) => threadId)).toEqual(["childA", "childB"]);
 });

@@ -13,8 +13,6 @@ const cleanTimestamp = (value) => {
   return Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
 };
 const isActiveStatus = (status) => status === "running" || status === "waiting";
-const statusRank = (status) =>
-  status === "waiting" ? 3 : status === "running" ? 2 : status === "failed" ? 1 : 0;
 
 export function sanitizeDesktopSync(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -194,13 +192,13 @@ export function combineClientSyncs(entries) {
         nodes[id] = { ...incoming };
         continue;
       }
-      const incomingRank = statusRank(incoming.status);
-      const existingRank = statusRank(existing.status);
       const incomingUpdated = incoming.updatedAtMs ?? 0;
       const existingUpdated = existing.updatedAtMs ?? 0;
-      const preferIncoming =
-        incomingRank > existingRank ||
-        (incomingRank === existingRank && incomingUpdated >= existingUpdated);
+      // A cached running flag must not outrank a newer idle state. Unknown
+      // supplies metadata only and must not advance a known state's timestamp.
+      const preferIncoming = (incoming.status === "unknown") !== (existing.status === "unknown")
+        ? existing.status === "unknown"
+        : incomingUpdated >= existingUpdated;
       const primary = preferIncoming ? incoming : existing;
       const fallback = preferIncoming ? existing : incoming;
       nodes[id] = {
@@ -210,9 +208,6 @@ export function combineClientSyncs(entries) {
           ? fallback.title || primary.title : primary.title || fallback.title } : {}),
         ...(primary.harnessName || fallback.harnessName
           ? { harnessName: primary.harnessName || fallback.harnessName }
-          : {}),
-        ...(Math.max(incomingUpdated, existingUpdated) > 0
-          ? { updatedAtMs: Math.max(incomingUpdated, existingUpdated) }
           : {}),
       };
     }
@@ -281,11 +276,29 @@ export function mergeActivityWithDesktop(activity, desktopState, { includeActive
     };
   });
   const existing = new Map(sessions.map((session) => [session.threadId, session]));
+  // Host totals include running sessions outside its 32-row summary. Only
+  // fill gaps for native Codex, without expiring long-running Host sessions.
+  const listedRunning = sessions.filter((session) => session.state === "running").length;
+  const hostRunning = Number.isSafeInteger(source.running) && source.running >= 0
+    ? source.running : undefined;
+  let available = (hostRunning ?? Infinity) - listedRunning;
+  const notifications = Array.isArray(source.notifications) ? source.notifications : [];
+  const terminal = new Set(notifications
+    .filter((item) => item?.kind === "completed" || item?.kind === "failed")
+    .map((item) => item.threadId));
   const activeIds = Object.entries(nodes)
     .filter(([, node]) => !node.archived && isActiveStatus(node.status))
     .sort(([, a], [, b]) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))
     .map(([id]) => id);
-  const seeds = activeIds.filter((id) => !existing.has(id));
+  const seeds = activeIds.filter((id) => {
+    if (existing.has(id)) return false;
+    const node = nodes[id];
+    if (node.status !== "running" || (node.harnessId && node.harnessId !== "codex")) return true;
+    if (available <= 0 || terminal.has(id)) return false;
+    available--;
+    return true;
+  });
+  const active = new Set(seeds);
   const included = new Set(seeds);
   // A child may already be in the Host summary while its idle parent is only in the tree.
   if (includeActiveParents) {
@@ -305,7 +318,9 @@ export function mergeActivityWithDesktop(activity, desktopState, { includeActive
   const added = [];
   for (const id of included) {
     if (existing.has(id) || !nodes[id]) continue;
-    const node = nodes[id];
+    // A filtered node may still be needed as an ancestor for grouping.
+    const node = !active.has(id) && isActiveStatus(nodes[id].status)
+      ? { ...nodes[id], status: "idle" } : nodes[id];
     const parent = parents[id];
     added.push(
       asSession(
@@ -335,9 +350,9 @@ export function mergeActivityWithDesktop(activity, desktopState, { includeActive
   return {
     ...source,
     sessions: limited.length ? limited : deduped.slice(0, 32),
-    running: Math.max(0, Number.isFinite(source.running) ? source.running : 0) + seededRunning,
+    running: Math.max(hostRunning ?? 0, listedRunning + seededRunning),
     waiting: Math.max(0, Number.isFinite(source.waiting) ? source.waiting : 0) + seededWaiting,
-    notifications: Array.isArray(source.notifications) ? source.notifications : [],
+    notifications,
   };
 }
 

@@ -18,6 +18,7 @@ import {
   sanitizeDesktopSync,
 } from "../shared/desktop-sync.mjs";
 
+const WINDOW_RETRY_MS = 30_000;
 const EMPTY_ACTIVITY = {
   epoch: "",
   revision: 0,
@@ -337,7 +338,16 @@ export async function activate(ctx) {
   });
   windowServer = await createWindowServer({
     extensionDir: ctx.extensionDir,
-    state: () => windowState(),
+    state: () => {
+      // The Desktop shell replaces an existing window on open(). Only retry
+      // after the window stops requesting state, never on a healthy poll.
+      const current = windowState();
+      if (!closed && values.desktopVisible && current.selected) {
+        windowAttempt = Date.now() + WINDOW_RETRY_MS;
+        windowError = "";
+      }
+      return current;
+    },
     sprite: async () =>
       selected() ? { mime: selected().mime, bytes: await library.sprite(selected().key) } : null,
     harness: async (id) => {
@@ -424,10 +434,11 @@ export async function activate(ctx) {
       if (closed) return;
       publishStateUpdate();
       if (!values.desktopVisible || !selected()) {
+        windowAttempt = 0;
         await ctx.windows?.close();
         windowError = "";
       } else if (ctx.windows?.available && Date.now() >= windowAttempt) {
-        windowAttempt = Date.now() + 30_000;
+        windowAttempt = Date.now() + WINDOW_RETRY_MS;
         try {
           await ctx.windows.open({
             url: windowServer.url,
@@ -540,7 +551,7 @@ export async function activate(ctx) {
   ctx.handle("configure", async (change) => {
     if (!change || typeof change !== "object" || Array.isArray(change)) throw new Error("Invalid settings");
     const result = await configure(change, change.sizeRequest);
-    windowAttempt = 0;
+    if (change.desktopVisible === false) windowAttempt = 0;
     clearTimeout(timer);
     void refresh().catch(() => undefined);
     return result;

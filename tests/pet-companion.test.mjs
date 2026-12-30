@@ -131,6 +131,48 @@ it("serves only authenticated window assets and denies cross-origin writes", asy
   expect(acknowledged).toBe(true);
 });
 
+it("keeps a polling window alive, reopens after lost contact and respects hide/show", async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "pet-window-life-"));
+  cleanup.push(() => rm(dataDir, { recursive: true, force: true }));
+  let settings = { desktopVisible: true };
+  const handlers = new Map();
+  const open = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    cleanup.push(await activate({
+      dataDir, extensionDir: path.resolve("."), windows: { available: true, open, close },
+      readSettings: async () => settings,
+      writeSettings: async (next) => (settings = next),
+      activity: { read: async () => ({ epoch: "test", revision: 0, running: 0, waiting: 0, sessions: [], notifications: [] }) },
+      handle: (name, handler) => handlers.set(name, handler),
+    }));
+    const advance = (ms) => vi.advanceTimersByTimeAsync(ms);
+    await advance(0);
+    const state = new URL("state", open.mock.calls[0][0].url);
+    const configure = handlers.get("configure");
+    for (let cycle = 0; cycle < 4; cycle++) {
+      await advance(16_500);
+      expect((await (await fetch(state)).json()).settings.desktopVisible).toBe(true);
+    }
+    expect(open).toHaveBeenCalledTimes(1);
+    await configure({ size: 188 });
+    await advance(1500);
+    expect(open).toHaveBeenCalledTimes(1);
+    await advance(30_000);
+    expect(open).toHaveBeenCalledTimes(2);
+    await configure({ desktopVisible: false });
+    await advance(33_000);
+    expect(close).toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(2);
+    await configure({ desktopVisible: true });
+    await advance(0);
+    expect(open).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("isolates an asynchronous write error to the affected floating window", async () => {
   const service = await createWindowServer({ extensionDir: path.resolve("."), state: () => ({}) });
   cleanup.push(() => service.close());

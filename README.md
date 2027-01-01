@@ -23,6 +23,14 @@
 
 [查看显示与提醒设置](assets/task-pet-settings.png)
 
+## 其他设备的提醒（开发版）
+
+这项功能依赖尚未发布的 CodexHost 远程通知能力（#3705）。需要允许插件订阅通知，并在宿主里逐台授权。没有这项能力时，本机提醒照常工作。
+
+任务完成、失败、请求审批或提问时，浮窗会显示「远程任务」。点击提醒回到对应的房间或会话，点 × 只关闭这条提醒。「已完成」旁的勾也能清掉这组中已有的远程完成提醒。标签页图标和完成弹窗沿用现有开关。打开「仅显示状态」或「只提醒列表中的主会话」后，远程提醒会清空并暂停，恢复后只接收新提醒。
+
+远程提醒不带会话标题或正文，不计入本机运行和等待数量。每条只反映收到的事件，审批和提问是否仍待处理，请打开原会话查看。插件仅在内存中保留最近 5 分钟的最多 32 条远程提醒，重启后清空。关闭提醒不会修改原会话的已读状态。
+
 ## 换一只宠物
 
 ![宠物库和 ZIP 导入](assets/task-pet-library.png)
@@ -51,3 +59,11 @@ Find Task Pet in the CodexHost extension center or import the release ZIP. Use e
 Check the box beside Completed to mark the current group as read without changing chat read states. New arrivals stay visible. Group subtasks with their main chats or use Status only with Task Chimes. The optional main-chat list needs a complete task tree and manually confirmed links. Host metadata can be incomplete, so some reminders may be missed.
 
 Use the offline otter or preview a licensed ZIP before adding it to your collection. Only open sources you trust. The selected host receives the ZIP. Paiven maintains this derivative of Pet Companion by dooublemai-boop under LGPL-3.0-only. See [LGPL v3](LICENSE), the incorporated [GPL v3](COPYING.txt) and the [third-party notices](THIRD-PARTY-NOTICES.md).
+
+### Alerts from other devices (development build)
+
+Remote alerts require the unreleased CodexHost notification service (#3705), notification subscription permission for Task Pet and separate authorization for each device. Local alerts still work without the service.
+
+Completions, failures, approval requests and questions appear as “Remote task.” Click to open the original room or chat, or use × to dismiss that alert. The Completed check also clears the remote completions already in the group. The existing tab icon and completion pop-up switches still apply. Status only and the main-chat allowlist clear and suppress remote alerts. Turning them off resumes new alerts only.
+
+Remote alerts carry no chat title or message content and leave local running and waiting counts unchanged. Open the original chat to check whether a request is still pending. Task Pet keeps up to 32 remote alerts in memory for five minutes or until restart. Dismissing an alert does not mark the chat as read.

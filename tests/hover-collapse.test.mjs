@@ -87,6 +87,61 @@ const advance = async (milliseconds) => {
   await Promise.resolve();
 };
 
+it.each(["zh-CN", "en-US"])("shows private remote reminders and opens only their tokens in %s", async language => {
+  const title = language === "zh-CN" ? "远程任务" : "Remote task";
+  const events = ["completed", "failed", "approval", "question"].map((kind, i) => ({ kind, remoteId: "opaque-" + i }));
+  await mountWindow({ running: 0 }, [], { mainSessionsOnly: true }, language);
+  fixtureState.activity.remoteNotifications = events;
+  await advance(1500);
+  expect(document.querySelectorAll(".remote-row")).toHaveLength(4);
+  expect(document.querySelectorAll(".remote-row[data-thread-id]")).toHaveLength(0);
+  expect(document.querySelector(".session-list").textContent).not.toContain("opaque");
+  expect(document.querySelector(".session-list .empty")).toBeNull();
+  expect(document.querySelector(".completion-name").textContent).toBe(title);
+  expect(document.querySelector(".completion-agent").textContent).toBe(language === "zh-CN" ? "远程设备" : "Remote device");
+  expect(document.querySelector(".completion-open").getAttribute("aria-label")).not.toContain("Agent");
+  const detail = document.querySelector(".status span");
+  expect(detail.textContent).toBe(language === "zh-CN" ? "4 条远程提醒" : "4 remote alerts");
+  expect(detail.dataset.compactSummary).toBe(detail.textContent);
+  expect(fixtureState.activity).toMatchObject({ running: 0, waiting: 0 });
+  expect(document.querySelector(".completed-entry strong").textContent).toBe(title);
+  expect(document.querySelector(".session-list").textContent).toContain(language === "zh-CN" ? "收到提问" : "Question received");
+  document.querySelector(".completion-open").click();
+  await advance(300);
+  expect(openedActions.at(-1)).toEqual({ type: "open", remoteId: "opaque-0" });
+  document.querySelector(".remote-row .session").click();
+  expect(openedActions.at(-1)).toEqual({ type: "open", remoteId: "opaque-3" });
+  document.querySelector(".remote-row .remote-dismiss").click();
+  expect(openedActions.at(-1)).toEqual({ type: "dismiss-remote", remoteId: "opaque-3" });
+  document.querySelector(".completed-check").click();
+  expect(openedActions.at(-1)).toEqual({ type: "read-completed", epoch: "hover-test", revisions: [], remoteIds: ["opaque-0"] });
+  fixtureState.activity.revision++;
+  fixtureState.activity.running = 2;
+  await advance(1500);
+  expect(detail.textContent).toBe(language === "zh-CN" ? "2 个任务运行中" : "2 running");
+  expect(detail.dataset.compactSummary).toBe(detail.textContent);
+  expect(document.querySelector(".completion-toast").hidden).toBe(true);
+  expect(document.querySelectorAll(".remote-row")).toHaveLength(4);
+  fixtureState.activity.waiting = 1;
+  await advance(1500);
+  expect(detail.textContent).toBe(language === "zh-CN" ? "2 个任务运行中 · 1 个待处理" : "2 running · 1 waiting");
+  expect(detail.dataset.compactSummary).toBe(language === "zh-CN" ? "2 运行 · 1 待处理" : "2 running · 1 waiting");
+  fixtureState.activity.remoteNotifications = [];
+  await advance(1500);
+  expect(document.querySelectorAll(".remote-row")).toHaveLength(0);
+  expect(document.querySelector(".session-list .empty")).not.toBeNull();
+});
+
+it("honors disabled completion popups for remote events and does not replay on re-enable", async () => {
+  const remoteNotifications = [{ kind: "completed", remoteId: "opaque" }];
+  await mountWindow({ remoteNotifications }, [], { completionPopup: false });
+  expect(document.querySelector(".completion-toast").hidden).toBe(true);
+  expect(document.querySelector(".completed-entry .session")).not.toBeNull();
+  fixtureState.settings.completionPopup = true;
+  await advance(1500);
+  expect(document.querySelector(".completion-toast").hidden).toBe(true);
+});
+
 it("shows the session title supplied by Host when the floating card opens", async () => {
   const session = {
     threadId: "preview-title",

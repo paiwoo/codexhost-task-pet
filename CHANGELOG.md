@@ -1,5 +1,10 @@
 # Task Pet 更新记录
 
+## 未发布 · Unreleased
+
+- 支持逐台授权的远程任务提醒。此功能依赖尚未发布的 CodexHost #3705，本机任务计数和已读记录保持独立。
+- Added remote task alerts with per-device authorization. This requires the unreleased CodexHost #3705 service and keeps local counts and read markers separate.
+
 ## 1.2.8
 
 - 修复已结束的 Codex 会话因旧页面状态再次显示为运行中的问题。以宿主报告的运行总数和明细为准，保留长时间运行的任务。

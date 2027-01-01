@@ -592,6 +592,23 @@ canvas {
   padding: 11px 13px;
   border-radius: inherit;
 }
+.remote-row {
+  display: flex;
+  align-items: center;
+}
+.remote-dismiss {
+  flex: 0 0 26px;
+  height: 26px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.remote-dismiss:is(:hover, :focus-visible) {
+  background: rgba(127, 215, 226, 0.16);
+  color: var(--text);
+}
 .harness-icon {
   display: grid;
   flex: 0 0 auto;
@@ -1090,6 +1107,13 @@ input[type="checkbox"]:checked::before {
 :root:is([data-click-through="false"], [data-narrow="true"]) .status span::after {
   content: attr(data-compact-summary) / "";
   font-size: 9px;
+}
+@media (max-width: 440px) {
+  :root[data-narrow="true"] .status[data-remote="true"] {
+    flex-direction: column;
+    gap: 1px;
+  }
+  :root[data-narrow="true"] .status[data-remote="true"] span::before { content: none; }
 }
 :root:is([data-click-through="false"], [data-narrow="true"]) .completion-open {
   gap: 6px;

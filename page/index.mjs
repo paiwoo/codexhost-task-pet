@@ -337,12 +337,22 @@ export function mount(root, api) {
   on(".ack", "click", () =>
     run(async () => {
       const displayed = { epoch: snapshot.activity.epoch, revision: snapshot.activity.revision };
-      if (snapshot.settings.mainSessionsOnly) {
-        await call("acknowledge", { ...displayed, completedOnly: true });
+      const completedOnly = snapshot.settings.mainSessionsOnly === true;
+      const { unread } = petState(snapshot.activity, completedOnly ? undefined : seen);
+      const visible = unread.filter((item) => !completedOnly || item.kind === "completed");
+      const remoteIds = visible.filter((item) => item.remoteId).map((item) => item.remoteId);
+      const local = visible.length > remoteIds.length && (completedOnly || api.hostTarget === "desktop");
+      if (local || remoteIds.length) {
+        await call("acknowledge", {
+          ...(local ? displayed : { remoteOnly: true }),
+          ...(completedOnly ? { completedOnly: true } : {}),
+          ...(remoteIds.length ? { remoteIds } : {}),
+        });
+      }
+      if (completedOnly || visible.length === remoteIds.length) {
         await refreshStatus();
         return;
       }
-      if (api.hostTarget === "desktop") await call("acknowledge", displayed);
       seen = displayed;
       try {
         sessionStorage.setItem("cx-pet-focus-notifications", JSON.stringify(seen));
@@ -351,7 +361,8 @@ export function mount(root, api) {
       }
       doc.dispatchEvent(new CustomEvent("cx-pet-focus-ack", { detail: seen }));
       show(message("read"));
-      renderStatus();
+      if (remoteIds.length) await refreshStatus();
+      else renderStatus();
     }),
   );
   for (const [selector, key] of [

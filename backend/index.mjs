@@ -4,6 +4,7 @@ import {localPresentation} from "./native-visibility.mjs";
 import { preferredTitle } from "../shared/session-labels.mjs";
 import { hideReadCompletions, markCompleted } from "./completed-read.mjs";
 import { createAlerts, readyTree } from "./alerts.mjs";
+import { createRemoteNotifications } from "./remote-notifications.mjs";
 import { createImports } from "./imports.mjs";
 import { roots } from "../shared/roots.mjs";
 import { createLibrary } from "./library.mjs";
@@ -49,6 +50,7 @@ export async function activate(ctx) {
 
   const {icon:localIcon,filter:visibility} = await localPresentation(ctx.dataDir);
   const alerts = createAlerts();
+  const remote = createRemoteNotifications();
   let values = { ...defaults, ...(await ctx.readSettings()) };
   let activity = EMPTY_ACTIVITY;
   const syncSources = new Map();
@@ -99,7 +101,9 @@ export async function activate(ctx) {
       row.title = name;
     }
     const filtered = hideReadCompletions(alerts(merged, values, syncSources.values()), values.completedRead);
-    return values.mainSessionsOnly ? mainSessions.project(filtered, sync, values.sessionRead) : filtered;
+    const local = values.mainSessionsOnly ? mainSessions.project(filtered, sync, values.sessionRead) : filtered;
+    const remoteNotifications = remote.list(values);
+    return remoteNotifications.length ? { ...local, remoteNotifications } : local;
   };
   const nativeActivity = () => {
     const merged = mergedActivity();
@@ -246,6 +250,11 @@ export async function activate(ctx) {
     },
   });
   const acknowledge = (input) => {
+    if (input?.remoteOnly === true) {
+      remote.dismiss(input.remoteIds, input.completedOnly === true || values.mainSessionsOnly);
+      publishStateUpdate();
+      return null;
+    }
     if (
       !input ||
       input.epoch !== activity.epoch ||
@@ -254,7 +263,9 @@ export async function activate(ctx) {
       input.revision > activity.revision
     )
       throw new Error("Notification state changed; refresh before acknowledging");
-    if (input.completedOnly === true || values.mainSessionsOnly) {
+    const completedOnly = input.completedOnly === true || values.mainSessionsOnly;
+    remote.dismiss(input.remoteIds, completedOnly);
+    if (completedOnly) {
       mainSessions.acknowledge(input);
       publishStateUpdate();
       return null;
@@ -358,8 +369,15 @@ export async function activate(ctx) {
       return presentation ?? null;
     },
     action: async (input) => {
-      if (input.type === "read-completed") {
+      if (input.type === "dismiss-remote") {
+        remote.dismiss([input.remoteId]);
+        publishStateUpdate();
+      } else if (input.type === "open" && input.remoteId !== undefined) {
+        await remote.open(input.remoteId, values, ctx.windows);
+        publishStateUpdate();
+      } else if (input.type === "read-completed") {
         await serialize(async () => {
+          if (Array.isArray(input.remoteIds) && input.remoteIds.length && input.revisions?.length === 0) return;
           const current = await ctx.readSettings();
           if (closed) throw Error("Extension is closed");
           const completedRead = markCompleted(windowState(), input, current.completedRead, activity);
@@ -369,6 +387,7 @@ export async function activate(ctx) {
             throw Error("Could not save completion receipts");
           values = { ...defaults, ...next };
         });
+        remote.dismiss(input.remoteIds, true);
         publishStateUpdate();
       } else if (input.type === "acknowledge") {
         acknowledge(input);
@@ -599,10 +618,20 @@ export async function activate(ctx) {
     }
   };
   process.on("uncaughtExceptionMonitor", recordCrash);
+  let unsubscribe;
+  try {
+    unsubscribe = ctx.notifications?.subscribe?.((event) => {
+      if (!closed && remote.receive(event, values)) publishStateUpdate();
+    }, { includeRemote: true });
+  } catch {
+    // Older Hosts and denied subscriptions still have the original activity stream.
+  }
   void refresh().catch(() => undefined);
   return async () => {
     process.off("uncaughtExceptionMonitor", recordCrash);
     closed = true;
+    try { unsubscribe?.(); } catch { /* A disconnected Host may have already detached. */ }
+    remote.clear();
     settlePendingOpen(false);
 
     clearTimeout(timer);

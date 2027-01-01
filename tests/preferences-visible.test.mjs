@@ -69,6 +69,25 @@ it("passes a completion-only acknowledgement to the floating window from the sta
   expect(root.querySelector(".ack").disabled).toBe(true);
 });
 
+it.each([true, false])("acknowledges remote reminders separately from local Web markers (main=%s)", async main => {
+  const { root, invoke, snapshot, dom } = mountPage("zh-CN");
+  snapshot.settings.mainSessionsOnly = main;
+  snapshot.activity.remoteNotifications = [{ remoteId: "a", kind: "completed" }, { remoteId: "b", kind: "question" }];
+  invoke.mockImplementation(async (method, params) => {
+    if (method === "acknowledge") {
+      snapshot.activity.remoteNotifications = snapshot.activity.remoteNotifications.filter(item => !params.remoteIds.includes(item.remoteId));
+      return null;
+    }
+    return structuredClone(snapshot);
+  });
+  await vi.waitFor(() => expect(root.querySelector(".counts").textContent).toContain("2 条通知"));
+  root.querySelector(".ack").click();
+  await vi.waitFor(() => expect(root.querySelector(".counts").textContent).toContain(main ? "1 条通知" : "0 条通知"));
+  expect(invoke).toHaveBeenCalledWith("acknowledge", main ?
+    { remoteOnly: true, remoteIds: ["a"], completedOnly: true } : { remoteOnly: true, remoteIds: ["a", "b"] });
+  expect(dom.window.sessionStorage.length).toBe(0);
+});
+
 it("distinguishes status and rendering failures and clears stale warnings on recovery", async () => {
   vi.useFakeTimers();
   try {

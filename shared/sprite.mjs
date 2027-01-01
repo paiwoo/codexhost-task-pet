@@ -12,8 +12,10 @@ export function petState(activity, seen = { epoch: "", revision: 0 }) {
   const unread = (activity?.notifications ?? []).filter(
     (value) => seen.epoch !== activity.epoch || value.revision > seen.revision,
   );
+  const remote = activity?.remoteNotifications ?? [];
+  unread.push(...remote);
   const status =
-    activity?.waiting > 0
+    activity?.waiting > 0 || (!activity?.running && remote.some((item) => item.kind === "approval" || item.kind === "question"))
       ? "waiting"
       : activity?.running > 0
         ? "working"

@@ -87,6 +87,7 @@ const completedToggle = query(".completed-toggle");
 const completedDrawer = query(".completed-drawer");
 const completedList = query(".completed-list");
 const rows = new Map();
+const remoteRows = new Map();
 const childRows = new Map();
 let nextDrawerId = 0;
 let dockManuallyOpen;
@@ -292,7 +293,7 @@ const rotateCompletionToast = (direction) => {
   updateCompletionToastDepths();
   if (restoreFocus) frontToast.card.querySelector(".completion-open").focus({ preventScroll: true });
 };
-const completionKey = (epoch, item) => JSON.stringify([epoch, item.threadId, item.key, item.revision]);
+const completionKey = (epoch, item) => item.remoteId ?? JSON.stringify([epoch, item.threadId, item.key, item.revision]);
 const updateToastTitle = (card, session) => {
   const sessionName = nameOf(session);
   const agentName = session.harness?.name || message("unknownAgent");
@@ -307,7 +308,8 @@ const addCompletionToast = (session, result) => {
   if (completionToasts.has(key)) return;
   if (completionToasts.size >= 3) removeCompletionToast(completionToasts.values().next().value);
   const card = query("#completion-toast-template").content.firstElementChild.cloneNode(true);
-  card.dataset.threadId = session.threadId;
+  if (result.remoteId) card.dataset.remoteId = result.remoteId;
+  else card.dataset.threadId = session.threadId;
   card.dataset.counting = "false";
   card.style.setProperty("--completion-duration", `${completionDuration}ms`);
   updateToastTitle(card, session);
@@ -639,10 +641,13 @@ on(".completion-toast", "click", async (event) => {
   if (event.target.closest(".completion-open")) {
     if (item.opening) return;
     item.opening = true;
-    const opened = await action({ type: "open", threadId: item.card.dataset.threadId });
+    const { remoteId, threadId } = item.card.dataset;
+    const opened = await action({ type: "open", remoteId, threadId });
     item.opening = false;
     if (!opened) return;
   } else if (!event.target.closest(".completion-dismiss")) return;
+  else if (item.card.dataset.remoteId &&
+    !await action({ type: "dismiss-remote", remoteId: item.card.dataset.remoteId })) return;
   dismissCompletionToast(item);
 });
 for (const [selector, key] of [
@@ -669,7 +674,8 @@ on(".completed-check", "click", async () => {
   try {
     const ok = await action(clicked);
     if (!ok || stopped) return;
-    const stillVisible = batch?.epoch === clicked.epoch && batch.revisions.some(r => clicked.revisions.includes(r));
+    const stillVisible = batch && ((batch.epoch === clicked.epoch && batch.revisions.some(r => clicked.revisions.includes(r))) ||
+      batch.remoteIds?.some(id => clicked.remoteIds?.includes(id)));
     feedback(stillVisible ? "failed" : "readDone");
   } finally {
     batchPending = false;
@@ -751,6 +757,41 @@ const renderChildren = (row, agents) => {
   }
   while (list.children.length > agents.length) list.lastElementChild.remove();
 };
+// These rows are transient event cards. They have no Thread identity, task
+// hierarchy, unread marker or local revision, even when grouped with completions.
+const renderRemoteRows = (events, activeIndex, completedIndex) => {
+  const ids = new Set(events.map((event) => event.remoteId));
+  for (const [id, row] of remoteRows) {
+    if (ids.has(id)) continue;
+    row.remove();
+    remoteRows.delete(id);
+  }
+  for (const { remoteId, kind } of [...events].reverse()) {
+    const done = kind === "completed";
+    let row = remoteRows.get(remoteId);
+    if (!row) {
+      row = document.createElement("article");
+      row.className = "session-row remote-row " + (done ? "completed-entry" : "session-card");
+      row.dataset.state = kind === "approval" || kind === "question" ? "waiting" : kind;
+      row.innerHTML = '<button class="session" type="button"><span class="session-avatar harness-icon"></span><span class="session-copy"><strong></strong><small></small></span></button><button class="remote-dismiss" type="button">×</button>';
+      const title = message("remoteTask");
+      const label = kind === "approval" ? message("remoteApproval") : kind === "question" ? message("remoteQuestion") : stateLabel(kind);
+      const open = row.querySelector(".session");
+      open.querySelector("strong").textContent = title;
+      open.querySelector("small").textContent = label;
+      renderHarnessIcon(open.querySelector(".session-avatar"), { name: title });
+      open.setAttribute("aria-label", [message("openSession"), title, label].join(" · "));
+      open.addEventListener("click", () => void action({ type: "open", remoteId }));
+      const dismiss = row.querySelector(".remote-dismiss");
+      dismiss.setAttribute("aria-label", [message("dismissRemote"), label].join(" · "));
+      dismiss.addEventListener("click", () => void action({ type: "dismiss-remote", remoteId }));
+      remoteRows.set(remoteId, row);
+    }
+    const parent = done ? completedList : sessionList;
+    const target = parent.children[done ? completedIndex++ : activeIndex++];
+    if (target !== row) parent.insertBefore(row, target ?? null);
+  }
+};
 let renderedSessions;
 const renderSessions = (activity) => {
   // A tree update or read marker can change a card without advancing the Host revision.
@@ -766,6 +807,9 @@ const renderSessions = (activity) => {
     if (row) updateToastTitle(card, row);
   }
   const families = [...active, ...completed];
+  const remote = activity.remoteNotifications ?? [];
+  const remoteIds = remote.filter((event) => event.kind === "completed").map((event) => event.remoteId);
+  const completedCount = completed.length + remoteIds.length;
   const focus = document.activeElement;
   const focusRow = focus?.closest(".session-row");
   const idSet = new Set(families.map(({ session }) => session.threadId));
@@ -782,25 +826,27 @@ const renderSessions = (activity) => {
     childRows.delete(id);
   }
   completionHighlights.clear();
-  if (hasActiveTasks !== Boolean(active.length)) dockManuallyOpen = undefined;
-  hasActiveTasks = active.length > 0;
+  const busy = active.length > 0 || remote.length > remoteIds.length;
+  if (hasActiveTasks !== busy) dockManuallyOpen = undefined;
+  hasActiveTasks = busy;
   const revisions = completionRevisions(completed);
-  batch = revisions.length ? { type: "read-completed", epoch: activity.epoch, revisions } : null;
+  batch = revisions.length || remoteIds.length
+    ? { type: "read-completed", epoch: activity.epoch, revisions, ...(remoteIds.length ? { remoteIds } : {}) } : null;
   completedCheck.hidden = !batch;
   completedCheck.setAttribute("aria-disabled", String(batchPending || !batch));
-  completedDock.hidden = !completed.length;
-  if (!completed.length) setDrawer(completedToggle, completedDrawer, false);
+  completedDock.hidden = !completedCount;
+  if (!completedCount) setDrawer(completedToggle, completedDrawer, false);
   if (!batch && focus === completedCheck) {
-    (completed.length ? completedToggle : sessionList.querySelector(".session-card > .session") ?? query(".pet-button")).focus({ preventScroll: true });
+    (completedCount ? completedToggle : sessionList.querySelector(".session-card > .session") ?? query(".pet-button")).focus({ preventScroll: true });
   }
-  completedToggle.querySelector(".completed-label").textContent = message("completedDock", { count: completed.length });
-  if (completed.length) {
+  completedToggle.querySelector(".completed-label").textContent = message("completedDock", { count: completedCount });
+  if (completedCount) {
     fillMiniIcons(completedToggle.querySelector(".mini-icons"), completed.slice(0, 3).map(({ session }) => session));
     updateDock();
   } else dockManuallyOpen = undefined;
 
   const empty = sessionList.querySelector(".empty");
-  if (families.length) empty?.remove();
+  if (families.length || remote.length) empty?.remove();
   else if (!empty) {
     const placeholder = document.createElement("div");
     placeholder.className = "empty";
@@ -846,9 +892,10 @@ const renderSessions = (activity) => {
     const highlight = isCompleted && completedDrawer.hasAttribute("inert") ? completedDock : row;
     for (const member of [session, ...agents]) completionHighlights.set(member.threadId, highlight);
   }
+  renderRemoteRows(remote, active.length, completed.length);
   if (focusRow && focus !== document.activeElement && !panel.hidden) {
     if (focus.isConnected && !focus.closest("[inert], [hidden]")) focus.focus({ preventScroll: true });
-    else if (focusRow.isConnected && !focusRow.querySelector(".subagents-rail").hidden && !focusRow.closest("[inert]"))
+    else if (focusRow.isConnected && focusRow.querySelector(".subagents-rail")?.hidden === false && !focusRow.closest("[inert]"))
       focusRow.querySelector(".subagents-rail").focus({ preventScroll: true });
     else (sessionList.querySelector(".session-card > .session, .completed-dock:not([hidden]) .completed-toggle") ?? query(".pet-button")).focus({ preventScroll: true });
   }
@@ -858,10 +905,11 @@ const presentCompletion = (results, activity) => {
   if (!results.length || snapshot?.settings.statusOnly || snapshot?.settings.completionPopup === false) return;
   let newest;
   for (const result of results) {
-    const session = (activity.sessions ?? []).find((item) => item.threadId === result.threadId);
+    const session = result.remoteId ? { title: message("remoteTask"), harness: { name: message("remoteSource") } }
+      : (activity.sessions ?? []).find((item) => item.threadId === result.threadId);
     if (!session) continue;
     newest = addCompletionToast(session, result) ?? newest;
-    const row = completionHighlights.get(session.threadId);
+    const row = result.remoteId ? remoteRows.get(result.remoteId) : completionHighlights.get(session.threadId);
     if (expanded && !tasksView.hidden && row && !reducedMotion.matches) {
       row.classList.remove("completion-highlight");
       void row.offsetWidth;
@@ -892,6 +940,9 @@ const refresh = () =>
         : []);
       const pet = state.selected;
       const completed = completionEvents.read(state.activity);
+      const remoteCompletions = (state.activity.remoteNotifications ?? []).filter((item) => item.kind === "completed");
+      const previous = new Set(snapshot?.activity.remoteNotifications?.map((item) => item.remoteId));
+      completed.push(...remoteCompletions.filter((item) => !previous.has(item.remoteId)));
       snapshot = state;
       if (pet && identity !== pet.digest) {
         sprite?.dispose();
@@ -929,12 +980,17 @@ const refresh = () =>
       const isWorking = status === "working";
       const statusTitle = message(status);
       const { running, waiting } = state.activity;
-      const statusSummary = message(isWorking ? "runningCount" : "summary", { running, waiting });
+      const remoteCount = state.activity.remoteNotifications?.length ?? 0;
+      const remoteOnly = remoteCount > 0 && running === 0 && waiting === 0;
+      const statusSummary = remoteOnly
+        ? message(remoteCount === 1 ? "remoteAlert" : "remoteAlerts", { count: remoteCount })
+        : message(isWorking ? "runningCount" : "summary", { running, waiting });
       if (query(".status strong").textContent !== statusTitle)
         query(".status strong").textContent = statusTitle;
       const statusDetail = query(".status span");
       if (statusDetail.textContent !== statusSummary) statusDetail.textContent = statusSummary;
-      statusDetail.dataset.compactSummary = isWorking ? statusSummary : message("compactSummary", { running, waiting });
+      statusDetail.dataset.compactSummary = isWorking || remoteOnly ? statusSummary : message("compactSummary", { running, waiting });
+      query(".status").dataset.remote = String(remoteOnly);
       query(".status").dataset.state = status;
       query(".status").dataset.running = String(isWorking);
       query(".status").hidden = state.settings.showStatus === false;
@@ -946,6 +1002,7 @@ const refresh = () =>
         const visible = new Set(completionEnabled ? state.activity.notifications
           .filter((item) => item.kind === "completed")
           .map((item) => completionKey(state.activity.epoch, item)) : []);
+        if (completionEnabled) for (const item of remoteCompletions) visible.add(item.remoteId);
         const stale = [...completionToasts.values()].filter((item) => !visible.has(item.key));
         if (stale.length) {
           stopCountdown();

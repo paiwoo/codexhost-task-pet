@@ -10,7 +10,7 @@ The extension source and the CodexHost otter are distributed under **LGPL-3.0-on
 
 `assets/codexhost-otter-3d.png` is an AI-assisted adaptation of the CodexHost otter generated through the configured Lingfaku `gpt-image-2` workflow. `scripts/assemble-otter.py` assembles its nine action poses and nine working frames into a 3×6 sheet. The built-in otter renderer uses this sheet for the translucent cyan display, tapping, blinking and tail movement.
 
-[Task Pet](https://github.com/paiwoo/codexhost-task-pet) is maintained by Paiven and derived from [Pet Companion 1.0.16 by dooublemai-boop](https://github.com/dooublemai-boop/codexhost-pet-companion). Changes include task grouping, completion receipts and offline ZIP imports. The 1.2.4 changes dated 2026-12-19 cover product descriptions, settings labels, localized status messages, documentation, screenshots and bundled license texts. Only the LGPL otter is bundled as a pet. The separately unlicensed scene sheet and marketplace are excluded.
+[Task Pet](https://github.com/paiwoo/codexhost-task-pet) is maintained by Paiven and derived from [Pet Companion 1.0.16 by dooublemai-boop](https://github.com/dooublemai-boop/codexhost-pet-companion). Changes include task grouping, completion receipts and offline ZIP imports. The 1.2.4 changes dated 2026-12-19 cover product descriptions, settings labels, localized status messages, documentation, screenshots and bundled license texts. The 1.3.0 changes on 2027-01-01 and 2027-01-02 add per-device remote alerts, navigation and documentation. Only the LGPL otter is bundled as a pet. The separately unlicensed scene sheet and marketplace are excluded.
 
 ## Bundled image decoders
 

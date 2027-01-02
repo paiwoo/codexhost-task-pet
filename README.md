@@ -23,9 +23,11 @@
 
 [查看显示与提醒设置](assets/task-pet-settings.png)
 
-## 其他设备的提醒（开发版）
+## 其他设备的提醒
 
-这项功能依赖尚未发布的 CodexHost 远程通知能力（#3705）。需要允许插件订阅通知，并在宿主里逐台授权。没有这项能力时，本机提醒照常工作。
+在接收提醒的电脑上使用 CodexHost 0.72.0 或更高版本。打开本机 Web 管理页，编辑已验证的远程设备，打开「通知本机插件」并保存。每台设备默认关闭，按需逐台开启。
+
+本版声明了 `notifications:subscribe` 权限。接收端 CodexHost 0.50.0 至 0.71.0 只支持本机提醒。更早的宿主无法安装本版，请保留 Task Pet 1.2.8 或先升级宿主。
 
 任务完成、失败、请求审批或提问时，浮窗会显示「远程任务」。点击提醒回到对应的房间或会话，点 × 只关闭这条提醒。「已完成」旁的勾也能清掉这组中已有的远程完成提醒。标签页图标和完成弹窗沿用现有开关。打开「仅显示状态」或「只提醒列表中的主会话」后，远程提醒会清空并暂停，恢复后只接收新提醒。
 
@@ -60,9 +62,11 @@ Check the box beside Completed to mark the current group as read without changin
 
 Use the offline otter or preview a licensed ZIP before adding it to your collection. Only open sources you trust. The selected host receives the ZIP. Paiven maintains this derivative of Pet Companion by dooublemai-boop under LGPL-3.0-only. See [LGPL v3](LICENSE), the incorporated [GPL v3](COPYING.txt) and the [third-party notices](THIRD-PARTY-NOTICES.md).
 
-### Alerts from other devices (development build)
+### Alerts from other devices
 
-Remote alerts require the unreleased CodexHost notification service (#3705), notification subscription permission for Task Pet and separate authorization for each device. Local alerts still work without the service.
+Remote alerts require CodexHost 0.72.0 or later on the receiving computer. In the local Web interface, edit each verified device, turn on “Notify local plugins” and save. This setting is off by default.
+
+This release declares `notifications:subscribe`. Receiving hosts running CodexHost 0.50.0 through 0.71.0 support local alerts only. On earlier hosts, keep Task Pet 1.2.8 or upgrade CodexHost before installing this release.
 
 Completions, failures, approval requests and questions appear as “Remote task.” Click to open the original room or chat, or use × to dismiss that alert. The Completed check also clears the remote completions already in the group. The existing tab icon and completion pop-up switches still apply. Status only and the main-chat allowlist clear and suppress remote alerts. Turning them off resumes new alerts only.
 

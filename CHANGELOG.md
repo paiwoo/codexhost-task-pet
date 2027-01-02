@@ -1,9 +1,9 @@
 # Task Pet 更新记录
 
-## 未发布 · Unreleased
+## 1.3.0
 
-- 支持逐台授权的远程任务提醒。此功能依赖尚未发布的 CodexHost #3705，本机任务计数和已读记录保持独立。
-- Added remote task alerts with per-device authorization. This requires the unreleased CodexHost #3705 service and keeps local counts and read markers separate.
+- 在接收端 CodexHost 0.72.0 或更高版本中逐台开启「通知本机插件」。点「远程任务」可回到原群聊或会话。远程提醒不影响本机任务计数和已读记录。旧宿主的安装限制见[使用说明](README.md)。
+- On CodexHost 0.72.0 or later, enable “Notify local plugins” for each device. Click “Remote task” to return to the original room or chat. Local counts and read markers stay separate. See the [README](README.md) for older host compatibility.
 
 ## 1.2.8
 
